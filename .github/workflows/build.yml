@@ -171,13 +171,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.naive.outputs.tag }}
         run: |
-          APK=$(ls src/app/build/outputs/apk/phone/debug/*.apk | head -1)
-          gh release create "atlantis-$TAG" "$APK" \
+          PHONE=$(ls src/app/build/outputs/apk/phone/debug/*.apk | head -1)
+          CAR=$(ls src/app/build/outputs/apk/car/debug/*.apk | head -1)
+          gh release create "atlantis-$TAG" "$PHONE" "$CAR" \
             --title "Atlantis Android $TAG" \
             --notes "Built from simtelboy/atlantis-android at naiveproxy $TAG. Debug-signed for direct installation."
 
       - name: Publish latest android release
-        if: success() && github.event_name == 'workflow_dispatch'
+        if: success() && (github.event_name == 'workflow_dispatch' || steps.naive.outputs.exists == 'false')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}

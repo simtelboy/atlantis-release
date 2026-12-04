@@ -176,7 +176,7 @@ jobs:
             --title "Atlantis Android $TAG" \
             --notes "Built from simtelboy/atlantis-android at naiveproxy $TAG. Debug-signed for direct installation."
 
-      - name: Publish rolling android release
+      - name: Publish latest android release
         if: success() && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -191,7 +191,7 @@ jobs:
           cp "$PHONE" atlantis-phone.apk
           cp "$CAR" atlantis-car.apk
           if ! gh release view android-latest >/dev/null 2>&1; then
-            gh release create android-latest --prerelease --title "Atlantis Android (rolling)" --notes "rolling"
+            gh release create android-latest --title "Atlantis Android" --notes "Atlantis Android"
           fi
           gh release upload android-latest atlantis-phone.apk atlantis-car.apk --clobber
-          gh release edit android-latest --prerelease --title "Atlantis Android (rolling)" --notes "versionCode=$CODE versionName=$VERSION built from simtelboy/atlantis-android"
+          gh release edit android-latest --prerelease=false --latest --title "Atlantis Android"             --notes "versionCode=$CODE versionName=$VERSION built from simtelboy/atlantis-android"

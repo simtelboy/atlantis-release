@@ -196,3 +196,44 @@ jobs:
           fi
           gh release upload android-latest atlantis-phone.apk atlantis-car.apk --clobber
           gh release edit android-latest --prerelease=false --latest --title "Atlantis Android"             --notes "versionCode=$CODE versionName=$VERSION built from simtelboy/atlantis-android"
+
+      - name: Mirror release to Gitee
+        if: success() && (github.event_name == 'workflow_dispatch' || steps.naive.outputs.exists == 'false')
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          CODE: ${{ env.VERSION_CODE }}
+          VERSION: ${{ env.VERSION_NAME }}
+        run: |
+          set -eu
+          if [ -z "${GITEE_TOKEN:-}" ]; then
+            echo "::warning::GITEE_TOKEN secret 未配置，跳过 Gitee 镜像"
+            exit 0
+          fi
+          API="https://gitee.com/api/v5/repos/simtel/atlantis-for-android"
+          BODY="versionCode=${CODE} versionName=${VERSION} built from simtelboy/atlantis-android"
+          REL=$(curl -sf "$API/releases/tags/android-latest?access_token=$GITEE_TOKEN" || true)
+          if [ -z "$REL" ]; then
+            ID=$(curl -sf -X POST "$API/releases?access_token=$GITEE_TOKEN" \
+              -H 'Content-Type: application/json' \
+              -d "{\"tag_name\":\"android-latest\",\"name\":\"Atlantis Android\",\"body\":\"$BODY\",\"target_commitish\":\"master\"}" \
+              | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+          else
+            ID=$(echo "$REL" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+            curl -sf -X PATCH "$API/releases/$ID?access_token=$GITEE_TOKEN" \
+              -H 'Content-Type: application/json' \
+              -d "{\"name\":\"Atlantis Android\",\"body\":\"$BODY\"}" >/dev/null || true
+            # 同名附件先删掉，保证版本号与文件一致
+            echo "$REL" | python3 -c '
+import json,sys
+for a in json.load(sys.stdin).get("assets",[]):
+    if a.get("name","").endswith(".apk"):
+        print(a["id"], a["name"])
+' | while read -r AID NAME; do
+              curl -sf -X DELETE "$API/releases/$ID/attach_files/$AID?access_token=$GITEE_TOKEN" >/dev/null || true
+            done
+          fi
+          for f in atlantis-phone.apk atlantis-car.apk; do
+            curl -sf -X POST "$API/releases/$ID/attach_files?access_token=$GITEE_TOKEN" -F "file=@$f" >/dev/null \
+              || echo "::warning::Gitee 上传 $f 失败"
+          done
+          echo "Gitee mirror updated: $BODY"

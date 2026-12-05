@@ -211,23 +211,17 @@ jobs:
           fi
           API="https://gitee.com/api/v5/repos/simtel/atlantis-for-android"
           BODY="versionCode=${CODE} versionName=${VERSION} built from simtelboy/atlantis-android"
+          # Gitee 的附件 API 不返回 id、无法单独删除;整条 release 删掉重建,
+          # 保证同名 APK 只有一份、版本说明与文件一致。
           REL=$(curl -sf "$API/releases/tags/android-latest?access_token=$GITEE_TOKEN" || true)
-          if [ -z "$REL" ]; then
-            ID=$(curl -sf -X POST "$API/releases?access_token=$GITEE_TOKEN" \
-              -H 'Content-Type: application/json' \
-              -d "{\"tag_name\":\"android-latest\",\"name\":\"Atlantis Android\",\"body\":\"$BODY\",\"target_commitish\":\"master\"}" \
-              | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
-          else
-            ID=$(echo "$REL" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
-            curl -sf -X PATCH "$API/releases/$ID?access_token=$GITEE_TOKEN" \
-              -H 'Content-Type: application/json' \
-              -d "{\"name\":\"Atlantis Android\",\"body\":\"$BODY\"}" >/dev/null || true
-            # 同名附件先删掉，保证版本号与文件一致
-            ASSETS=$(echo "$REL" | python3 -c 'import json,sys;print(" ".join(str(a["id"]) for a in json.load(sys.stdin).get("assets",[]) if a.get("name","").endswith(".apk")))')
-            for AID in $ASSETS; do
-              curl -sf -X DELETE "$API/releases/$ID/attach_files/$AID?access_token=$GITEE_TOKEN" >/dev/null || true
-            done
+          if [ -n "$REL" ]; then
+            OLD=$(echo "$REL" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
+            curl -sf -X DELETE "$API/releases/$OLD?access_token=$GITEE_TOKEN" >/dev/null || true
           fi
+          ID=$(curl -sf -X POST "$API/releases?access_token=$GITEE_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d "{\"tag_name\":\"android-latest\",\"name\":\"Atlantis Android\",\"body\":\"$BODY\",\"target_commitish\":\"master\",\"prerelease\":false}" \
+            | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
           for f in atlantis-phone.apk atlantis-car.apk; do
             curl -sf -X POST "$API/releases/$ID/attach_files?access_token=$GITEE_TOKEN" -F "file=@$f" >/dev/null \
               || echo "::warning::Gitee 上传 $f 失败"

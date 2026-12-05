@@ -198,6 +198,8 @@ jobs:
           gh release edit android-latest --prerelease=false --latest --title "Atlantis Android"             --notes "versionCode=$CODE versionName=$VERSION built from simtelboy/atlantis-android"
 
       - name: Mirror release to Gitee
+        # Gitee 上传走国际链路可能很慢;失败不应影响 GitHub 发布,用本地脚本补镜像。
+        continue-on-error: true
         if: success() && (github.event_name == 'workflow_dispatch' || steps.naive.outputs.exists == 'false')
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
@@ -213,7 +215,8 @@ jobs:
           BODY="versionCode=${CODE} versionName=${VERSION} built from simtelboy/atlantis-android"
           # Gitee 的附件 API 不返回 id、无法单独删除;整条 release 删掉重建,
           # 保证同名 APK 只有一份、版本说明与文件一致。
-          REL=$(curl -sf "$API/releases/tags/android-latest?access_token=$GITEE_TOKEN" || true)
+          curl -sf --connect-timeout 10 --max-time 20 "$API/releases/tags/android-latest" >/dev/null             || { echo "::warning::Gitee 暂不可达,跳过镜像"; exit 0; }
+          REL=$(curl -sf --connect-timeout 10 --max-time 30 "$API/releases/tags/android-latest?access_token=$GITEE_TOKEN" || true)
           if [ -n "$REL" ]; then
             OLD=$(echo "$REL" | python3 -c 'import json,sys;print(json.load(sys.stdin)["id"])')
             curl -sf -X DELETE "$API/releases/$OLD?access_token=$GITEE_TOKEN" >/dev/null || true

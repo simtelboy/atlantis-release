@@ -223,12 +223,8 @@ jobs:
               -H 'Content-Type: application/json' \
               -d "{\"name\":\"Atlantis Android\",\"body\":\"$BODY\"}" >/dev/null || true
             # 同名附件先删掉，保证版本号与文件一致
-            echo "$REL" | python3 -c '
-import json,sys
-for a in json.load(sys.stdin).get("assets",[]):
-    if a.get("name","").endswith(".apk"):
-        print(a["id"], a["name"])
-' | while read -r AID NAME; do
+            ASSETS=$(echo "$REL" | python3 -c 'import json,sys;print(" ".join(str(a["id"]) for a in json.load(sys.stdin).get("assets",[]) if a.get("name","").endswith(".apk")))')
+            for AID in $ASSETS; do
               curl -sf -X DELETE "$API/releases/$ID/attach_files/$AID?access_token=$GITEE_TOKEN" >/dev/null || true
             done
           fi

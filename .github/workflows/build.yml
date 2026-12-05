@@ -200,7 +200,10 @@ jobs:
       - name: Mirror release to Gitee
         # Gitee 上传走国际链路可能很慢;失败不应影响 GitHub 发布,用本地脚本补镜像。
         continue-on-error: true
-        if: success() && (github.event_name == 'workflow_dispatch' || steps.naive.outputs.exists == 'false')
+        # GitHub runner → Gitee 上传 150MB 非常慢(实测 10 分钟未完成);
+        # 默认关闭，发布后用本机 scripts/mirror-gitee.ps1 秒级补镜像。
+        # 需要自动镜像时在仓库 Variables 里设 GITEE_MIRROR=true。
+        if: success() && vars.GITEE_MIRROR == 'true' && (github.event_name == 'workflow_dispatch' || steps.naive.outputs.exists == 'false')
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
           CODE: ${{ env.VERSION_CODE }}
